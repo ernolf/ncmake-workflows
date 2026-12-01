@@ -1,6 +1,6 @@
 {
     "name": "Lint deps",
-    "description": "Run make deps-audit of ncmake on push, pull request and every day: a shipped dependency with a published vulnerability at the severity of the repository variable LINT_DEPS_SEVERITY or above, high without it, fails; the job summary names package, version, severity and advisory ids, never the advisory text, and a repository without appinfo/info.xml passes",
+    "description": "Run make deps-audit of ncmake on push, pull request and every day, then on the default branch and every stable* branch: a shipped dependency with a published vulnerability at the severity of the repository variable LINT_DEPS_SEVERITY or above, high without it, fails; the job summary names package, version, severity and advisory ids, never the advisory text, and a repository without appinfo/info.xml passes",
     "categories": [
         "ncmake"
     ]
