@@ -25,7 +25,10 @@
 # The workflows are the ones the repository maintains itself: those in
 # .github/workflows/ that the workflow manager of ncmake does not manage, those
 # in .ncmake/workflows/ and the templates next to a <name>.properties.json. A
-# managed copy is watched where its template lives.
+# managed copy is watched where its template lives. A repository with managed
+# copies only has nothing to watch: the job ends once it has listed the
+# workflows, reads no feed and opens no issue, until the repository has a
+# workflow of its own.
 #
 # The feed holds the newest ten entries, two or three days of the changelog, so
 # a run every six hours sees each entry several times. An entry gets one issue:
@@ -114,6 +117,9 @@ jobs:
                   watched.append(path)
               elif os.path.isfile(os.path.join(folder, stem + '.properties.json')):
                   watched.append(path)
+          if not watched:
+              print('No workflow of the repository\'s own, nothing to watch')
+              sys.exit(0)
 
 
           def as_list(value):
