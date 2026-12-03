@@ -13,6 +13,15 @@
 #     a runner label one of the workflows uses.
 # Release and Improvement entries add something and are left out.
 #
+# The title says what an entry is about. When it names an event with a _ in its
+# name, such as pull_request_target, or an action owner/repo that the entry also
+# has in code or links on github.com, only that subject decides, for an entry
+# that retires something in Actions too: the issue opens when one of the
+# workflows uses it and lists the subject alone, and no issue opens when none
+# does. A plain event such as push is also an English word and does not count
+# in the title. The names of the events come from GitHub's workflow schema, read
+# like the feed.
+#
 # The workflows are the ones the repository maintains itself: those in
 # .github/workflows/ that the workflow manager of ncmake does not manage, those
 # in .ncmake/workflows/ and the templates next to a <name>.properties.json. A
@@ -66,6 +75,8 @@ jobs:
           import xml.etree.ElementTree as ET
 
           FEED = 'https://github.blog/changelog/feed/'
+          SCHEMA = ('https://raw.githubusercontent.com/actions/languageservices/main/'
+                    'workflow-parser/src/workflow-v1.0.json')
           LABEL = 'github-change'
           REPO = os.environ['GITHUB_REPOSITORY']
           LOCK = '.github/workflows/.ncmake-workflows.json'
@@ -154,6 +165,23 @@ jobs:
               return any(c.strip().lower() == name.lower() for c in codes)
 
 
+          schema = json.loads(read(['curl', '-fsSL', '--retry', '3', SCHEMA]))
+          events = [e for e in schema['definitions']['on-mapping-strict']['mapping']['properties']
+                    if '_' in e]
+          ACTION = re.compile(r'(?<![\w./-])([A-Za-z0-9][A-Za-z0-9-]*/[\w.-]*\w)')
+
+
+          def subjects(title, codes, text):
+              # An owner/repo of the title is an action only when the entry also
+              # has it in code or links it on github.com, so CI/CD is none.
+              found = [('event', e) for e in events if token(e).search(title)]
+              for name in ACTION.findall(title):
+                  link = re.compile(r'github\.com/' + re.escape(name) + r'(?![\w.-])', re.I)
+                  if any(token(name).search(c) for c in codes) or link.search(text):
+                      found.append(('action', name))
+              return found
+
+
           root = ET.fromstring(read(['curl', '-fsSL', '--retry', '3', FEED]))
           raised = []
           for item in root.iter('item'):
@@ -169,10 +197,21 @@ jobs:
               codes = [html.unescape(re.sub(r'<[^>]+>', '', c))
                        for c in re.findall(r'<code[^>]*>(.*?)</code>', content, re.S)]
               text = html.unescape(content)
-              hits = sorted((k, n) for k, n in used if named(k, n, title, codes, text))
               retires_actions = 'Retired' in types and 'Actions' in labels
               adds = bool(set(types) & {'Release', 'Improvement'})
-              if retires_actions or (hits and not adds):
+              if adds and not retires_actions:
+                  continue
+              subject = subjects(title, codes, text)
+              if subject:
+                  wanted = {(k, n.lower()) for k, n in subject}
+                  hits = sorted((k, n) for k, n in used if (k, n.lower()) in wanted)
+                  if not hits:
+                      print('no issue for %s: no workflow uses %s'
+                            % (slug, ', '.join(n for k, n in subject)))
+                      continue
+              else:
+                  hits = sorted((k, n) for k, n in used if named(k, n, title, codes, text))
+              if retires_actions or hits:
                   raised.append((slug, title, types, labels, hits))
           print('%d entries concern the workflows' % len(raised))
           if not raised:
