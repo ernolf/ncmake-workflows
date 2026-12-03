@@ -38,13 +38,15 @@ on:
   # filters down to pull request comments that carry the command.
   issue_comment: # zizmor: ignore[dangerous-triggers] commands only from OWNER/MEMBER/COLLABORATOR, no comment text in run:
     types: [created]
-  # The merge of a pull request that has commands waiting. pull_request_target
-  # and not pull_request: on a pull request from a fork, pull_request runs
-  # without the secrets, so the app token could not be minted. No code of the
-  # pull request runs here. Its commits are only fetched and cherry-picked onto
-  # the target branch, and the backport pull request runs CI like any other.
-  pull_request_target: # zizmor: ignore[dangerous-triggers] no code of the pull request runs, its commits are only cherry-picked
-    types: [closed]
+  # The merge of a pull request that has commands waiting, seen as the push of
+  # its merge commit. A push runs with the secrets also when the pull request
+  # comes from a fork, so the app token can be minted; pull_request does not.
+  # pull_request_target, which did the same before, is blocked by GitHub's
+  # default policy for public repositories since December 2026. The run uses
+  # the workflow copy of the pushed branch, so a stable* branch needs the
+  # workflow as well. A merge into any other branch starts nothing.
+  push:
+    branches: [$default-branch, 'stable*']
 
 permissions:
   contents: read
@@ -61,8 +63,10 @@ jobs:
         && contains(github.event.comment.body, '/backport')
       )
       || (
-        github.event_name == 'pull_request_target'
-        && github.event.pull_request.merged == true
+        github.event_name == 'push'
+        && !github.event.created
+        && !github.event.deleted
+        && !github.event.forced
       )
     runs-on: ubuntu-latest
     # Reading the comments and answering them is all the default token does.
@@ -70,21 +74,48 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
+      pr: ${{ steps.collect.outputs.pr }}
+      title: ${{ steps.collect.outputs.title }}
       targets: ${{ steps.collect.outputs.targets }}
     steps:
       - name: Collect the commands
         id: collect
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.issue.number || github.event.pull_request.number }}
           # Only an issue_comment event carries these.
+          PR: ${{ github.event.issue.number }}
           PR_STATE: ${{ github.event.issue.state }}
           PR_MERGED_AT: ${{ github.event.issue.pull_request.merged_at }}
         run: |
           comments="$RUNNER_TEMP/comments.json"
           if [ "$GITHUB_EVENT_NAME" = issue_comment ]; then
             jq -c '[.comment]' "$GITHUB_EVENT_PATH" > "$comments"
+            title=$(jq -r '.issue.title' "$GITHUB_EVENT_PATH")
           else
+            # The pull request whose merge this push is. Squash, merge and
+            # rebase all leave its merge_commit_sha at the new head of the
+            # branch. A new branch, a force push and a deleted branch never get
+            # here, so an old merge is not backported a second time. A push
+            # without a pull request, such as the commit of a bot, finds none.
+            # An empty answer is asked again a few times first, so a lookup
+            # that comes before the API knows the merge does not drop it.
+            merged="$RUNNER_TEMP/merged.json"
+            for i in 1 2 3 4; do
+              gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+                | jq -c --arg sha "$GITHUB_SHA" --arg base "$GITHUB_REF_NAME" \
+                  '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == $base)] | first // empty' \
+                  > "$merged" && [ -s "$merged" ] && break
+              if [ "$i" -lt 4 ]; then
+                sleep $((i * 5))
+              fi
+            done
+            if [ ! -s "$merged" ]; then
+              echo "No pull request was merged as $GITHUB_SHA, so there is nothing to backport."
+              echo "targets=[]" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            PR=$(jq -r '.number' "$merged")
+            title=$(jq -r '.title' "$merged")
             gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" | jq -s -c 'add // []' > "$comments"
           fi
 
@@ -149,8 +180,12 @@ jobs:
             fi
           fi
 
-          echo "targets=$targets" >> "$GITHUB_OUTPUT"
-          echo "Backport targets: $targets"
+          {
+            echo "pr=$PR"
+            echo "title=$title"
+            echo "targets=$targets"
+          } >> "$GITHUB_OUTPUT"
+          echo "Backport targets of #$PR: $targets"
 
   backport:
     needs: collect
@@ -163,7 +198,7 @@ jobs:
     # A second command for the same pull request and branch waits for this one
     # instead of racing it on the same backport branch.
     concurrency:
-      group: ncmake-backport-${{ github.event.issue.number || github.event.pull_request.number }}-${{ matrix.branch }}
+      group: ncmake-backport-${{ needs.collect.outputs.pr }}-${{ matrix.branch }}
       cancel-in-progress: false
     # Reactions and answers run on the default token; everything that touches
     # the repository runs on the app token.
@@ -172,11 +207,11 @@ jobs:
       issues: write
       pull-requests: write
     env:
-      PR: ${{ github.event.issue.number || github.event.pull_request.number }}
+      PR: ${{ needs.collect.outputs.pr }}
       TARGET: ${{ matrix.branch }}
       COMMENT_ID: ${{ matrix.comment }}
       COMMENT_USER: ${{ matrix.user }}
-      BACKPORT_BRANCH: ncmake/backport/${{ github.event.issue.number || github.event.pull_request.number }}/${{ matrix.branch }}
+      BACKPORT_BRANCH: ncmake/backport/${{ needs.collect.outputs.pr }}/${{ matrix.branch }}
     steps:
       - name: Create app token
         id: app-token
@@ -217,7 +252,7 @@ jobs:
         id: apply
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR_TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
+          PR_TITLE: ${{ needs.collect.outputs.title }}
         run: |
           # The original commits, not the merge result: refs/pull/<n>/head keeps
           # them whichever way the pull request was merged. Merge commits are
