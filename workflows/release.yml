@@ -83,13 +83,25 @@ jobs:
             echo "The tag names no signature and the app is not marked as signed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # The raw URL is served outside the API, whose limit of 60 anonymous
+          # requests an hour the hosted runners share per IP. It names the owner of
+          # the gist, the account gh is logged in as where make tag runs, which is
+          # mostly the owner of the repository. Under another owner it answers 404,
+          # and only then the step asks the API, which knows the owner.
+          sh "$RUNNER_TEMP/retry.sh" --missing-ok curl -fsSL "https://gist.githubusercontent.com/${GITHUB_REPOSITORY_OWNER}/${id}/raw/signature.json" -o appinfo/signature.json
+          if [ -s appinfo/signature.json ]; then
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+            echo "Signature taken from gist \`${id}\` of ${GITHUB_REPOSITORY_OWNER}." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          rm -f appinfo/signature.json
           # Assigned first, so a call that fails for good ends the step on its
           # own error instead of on the parser's.
           gist=$(sh "$RUNNER_TEMP/retry.sh" curl -fsSL "https://api.github.com/gists/${id}")
           raw=$(printf '%s' "${gist}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["files"]["signature.json"]["raw_url"])')
           sh "$RUNNER_TEMP/retry.sh" curl -fsSL "${raw}" -o appinfo/signature.json
           echo "SIGNED=1" >> "$GITHUB_ENV"
-          echo "Signature taken from gist \`${id}\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "Signature taken from gist \`${id}\`, which ${GITHUB_REPOSITORY_OWNER} does not own, through the gists API." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build the release tarball
         # With a signature: integrity-check holds the staged tree against it - the
