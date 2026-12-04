@@ -15,8 +15,8 @@
     "source": "local"
   },
   "github-changes.yml": {
-    "hash": "aa0ec225981850218e941b12b1f31f6217973a46aabb163761b81dfa02493d5a",
-    "sha": "0ee1ec36c1335a9475995e1b0266b91d16b816d1",
+    "hash": "dfaf92ee44da0566d72c1a3f0f54d789ecf6a59a2b7f657af31745c3cd51c31a",
+    "sha": "36ab6d2e70fcc594bbc4e4ccad7b61466d684058",
     "source": "ncmake"
   },
   "lint-actions-security.yml": {
