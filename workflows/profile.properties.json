@@ -1,6 +1,6 @@
 {
     "name": "Profile",
-    "description": "Build the base of a pull request and its head with ncmake and run make profile with the base as the previous release: the same requests on the Nextcloud server image of the highest major the app declares, the app's own GET routes among them; a request that runs more database queries with the head fails, listed with the added SQL and the frame of the app in the job summary and in a comment on the pull request where the token may write, and a repository without appinfo/info.xml passes",
+    "description": "Build the base of a pull request and its head with ncmake and run make profile with the base as the previous release: the same requests on the Nextcloud server image of the highest major the app declares, the app's own GET routes among them; a request to which the head adds database queries, or which fails worse with it, fails the job, listed with the added SQL and the frame of the app or with its status in the job summary and in a comment on the pull request where the token may write, and a repository without appinfo/info.xml passes",
     "categories": [
         "ncmake"
     ]

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 #
 # Profile: the database queries a pull request adds to the requests a
-# Nextcloud server answers.
+# Nextcloud server answers, and the requests it breaks.
 # https://github.com/ernolf/ncmake
 #
 # The job builds the base the pull request is merged into and the head with
@@ -22,8 +22,11 @@
 #
 # A request that runs more database queries with the head than with the base,
 # with the app in the backtrace of an added one, fails the job; the job
-# summary lists each with the added SQL and the frame of the app. Only the
-# counts are compared, never the times. A base that has no appinfo/info.xml or
+# summary lists each with the added SQL and the frame of the app. So does a
+# request that fails worse with the head than with the base: with an error
+# where there was none, or with a server error where there was a client error,
+# also one the server records no profile for. Only the counts and the status
+# are compared, never the times. A base that has no appinfo/info.xml or
 # does not build, or does not enable on that server, leaves the comparison
 # out with a note. A repository without appinfo/info.xml passes, so the
 # workflow can be installed anywhere without becoming a permanent red cross.
@@ -56,7 +59,7 @@ jobs:
     name: profile
     runs-on: ubuntu-latest
     outputs:
-      added: ${{ steps.profile.outputs.added }}
+      failing: ${{ steps.profile.outputs.failing }}
       comment: ${{ steps.profile.outputs.comment }}
     steps:
       - name: Checkout
@@ -137,16 +140,16 @@ jobs:
             echo '```'
           }
           stopped="$(count server-stopped server-not-run enable-failed)"
-          added="$(count queries-added-since)"
+          failing="$(count request-broken-since queries-added-since)"
           without="$(count server-none previous-none previous-not-enabled)"
           if test "$stopped" != 0; then
             text='The head could not be measured:'
-          elif test "$added" != 0; then
-            text='The head adds database queries to these requests, against the base:'
+          elif test "$failing" != 0; then
+            text='The head breaks requests or adds database queries to them, against the base:'
           elif test "$without" != 0; then
             text='The head was not compared with the base:'
           else
-            text='No request runs more database queries with the head than with the base.'
+            text='No request fails worse or runs more database queries with the head than with the base.'
           fi
           {
             echo '## profile'
@@ -155,8 +158,8 @@ jobs:
             echo
             if test "$stopped" != 0; then
               lines server-stopped server-not-run enable-failed | fence
-            elif test "$added" != 0; then
-              lines queries-added-since | fence
+            elif test "$failing" != 0; then
+              lines request-broken-since queries-added-since | fence
             fi
             if test "$without" != 0; then
               lines server-none previous-none previous-not-enabled | fence
@@ -180,21 +183,21 @@ jobs:
             echo
             echo "$text"
             echo
-            if test "$added" != 0; then
-              lines queries-added-since | awk '{ n += length($0) + 1; if (n > 60000) { print "..."; exit } print }' | fence
+            if test "$failing" != 0; then
+              lines request-broken-since queries-added-since | awk '{ n += length($0) + 1; if (n > 60000) { print "..."; exit } print }' | fence
             elif test "$without" != 0; then
               lines server-none previous-none previous-not-enabled | fence
             fi
             echo
             echo "The [job summary]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) has the whole report, the artifact profile what each phase left."
           } > "$comment"
-          echo "added=$added" >> "$GITHUB_OUTPUT"
+          echo "failing=$failing" >> "$GITHUB_OUTPUT"
           echo "comment=$(base64 -w0 "$comment")" >> "$GITHUB_OUTPUT"
 
-      - name: Fail on added queries
-        if: steps.profile.outputs.added != '' && steps.profile.outputs.added != '0'
+      - name: Fail on broken requests and added queries
+        if: steps.profile.outputs.failing != '' && steps.profile.outputs.failing != '0'
         run: |
-          echo "::error::The head adds database queries to requests of the server, against the base; the job summary lists them."
+          echo "::error::The head breaks requests of the server or adds database queries to them, against the base; the job summary lists them."
           exit 1
 
       - name: Upload what each phase left
@@ -222,13 +225,14 @@ jobs:
       - name: Fetch the retry script of ncmake
         run: curl -fsSL --retry 29 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/retry.sh" "$NCMAKE_RETRY"
 
-      # The comment of an earlier run is updated, also when the head adds no
-      # query any more; without one a comment is made only when it does.
+      # The comment of an earlier run is updated, also when the head breaks no
+      # request and adds no query any more; without one a comment is made only
+      # when it breaks one or adds one.
       - name: Comment on the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          ADDED: ${{ needs.profile.outputs.added }}
+          FAILING: ${{ needs.profile.outputs.failing }}
           COMMENT: ${{ needs.profile.outputs.comment }}
         run: |
           # retry.sh repeats a command, not its input, so the body goes in as
@@ -240,7 +244,7 @@ jobs:
           if [ -n "$id" ]; then
             sh "$RUNNER_TEMP/retry.sh" gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" \
               --input "$RUNNER_TEMP/comment.json" > /dev/null
-          elif [ "$ADDED" != 0 ]; then
+          elif [ "$FAILING" != 0 ]; then
             sh "$RUNNER_TEMP/retry.sh" gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
               --input "$RUNNER_TEMP/comment.json" > /dev/null
           fi
