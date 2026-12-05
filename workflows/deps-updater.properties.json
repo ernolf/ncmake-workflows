@@ -1,6 +1,6 @@
 {
     "name": "ncmake deps update",
-    "description": "Run make deps-audit FIX=1 of ncmake every day on every stable* branch, where Dependabot opens no security updates and its version updates of npm reach the direct dependencies only, and open a pull request for each branch where that updated a lock file; it names package, locked and fixed version, never the advisory text",
+    "description": "Run make deps-audit FIX=1 of ncmake every day on the default branch and every stable* branch, since Dependabot opens security updates only from an alert and on the default branch only and its version updates of npm reach the direct dependencies only, and open a pull request for each branch where that updated a lock file, closed again once the base has the update; it names package, locked and fixed version, never the advisory text",
     "categories": [
         "ncmake"
     ]
