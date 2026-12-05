@@ -51,6 +51,13 @@ concurrency:
   group: ncmake-github-changes
   cancel-in-progress: false
 
+env:
+  # Every download and every call of the job to GitHub runs through this script
+  # of ncmake, on its terms: RETRY_MAX tries, RETRY_PAUSE seconds apart. curl
+  # fetches the script on the same terms, 30 tries 10 seconds apart, whatever
+  # failed.
+  NCMAKE_RETRY: https://raw.githubusercontent.com/ernolf/ncmake/main/lib/retry.sh
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -63,6 +70,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Fetch the retry script
+        run: curl -fsSL --retry 29 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/retry.sh" "$NCMAKE_RETRY"
+
       - name: Open an issue for each change that concerns the workflows
         shell: python
         env:
@@ -74,7 +84,6 @@ jobs:
           import re
           import subprocess
           import sys
-          import time
           import xml.etree.ElementTree as ET
 
           FEED = 'https://github.blog/changelog/feed/'
@@ -84,18 +93,24 @@ jobs:
           REPO = os.environ['GITHUB_REPOSITORY']
           LOCK = '.github/workflows/.ncmake-workflows.json'
           CONTENT = '{http://purl.org/rss/1.0/modules/content/}encoded'
+          RETRY = os.path.join(os.environ['RUNNER_TEMP'], 'retry.sh')
 
 
           def read(args):
-              # Only for calls that may run twice, so a failed one goes again.
-              for attempt in range(1, 6):
-                  p = subprocess.run(args, capture_output=True, text=True, encoding='utf-8')
-                  if p.returncode == 0:
-                      return p.stdout
+              p = subprocess.run(args, capture_output=True, text=True, encoding='utf-8')
+              if p.returncode != 0:
                   sys.stderr.write(p.stderr)
-                  if attempt < 5:
-                      time.sleep(attempt * 10)
-              sys.exit('%s failed five times' % ' '.join(args[:3]))
+                  sys.exit('%s failed' % ' '.join(args[:3]))
+              return p.stdout
+
+
+          def fetch(args):
+              # Only for network calls that may run twice: the retry script of
+              # ncmake repeats a failed one and names every failed try itself.
+              p = subprocess.run(['sh', RETRY] + args, stdout=subprocess.PIPE, text=True, encoding='utf-8')
+              if p.returncode != 0:
+                  sys.exit(p.returncode)
+              return p.stdout
 
 
           # The workflows of the repository's own: unmanaged ones in
@@ -171,7 +186,7 @@ jobs:
               return any(c.strip().lower() == name.lower() for c in codes)
 
 
-          schema = json.loads(read(['curl', '-fsSL', '--retry', '3', SCHEMA]))
+          schema = json.loads(fetch(['curl', '-fsSL', SCHEMA]))
           events = [e for e in schema['definitions']['on-mapping-strict']['mapping']['properties']
                     if '_' in e]
           ACTION = re.compile(r'(?<![\w./-])([A-Za-z0-9][A-Za-z0-9-]*/[\w.-]*\w)')
@@ -188,7 +203,7 @@ jobs:
               return found
 
 
-          root = ET.fromstring(read(['curl', '-fsSL', '--retry', '3', FEED]))
+          root = ET.fromstring(fetch(['curl', '-fsSL', FEED]))
           raised = []
           for item in root.iter('item'):
               title = (item.findtext('title') or '').strip()
@@ -225,8 +240,8 @@ jobs:
 
           # The slug stays when the changelog moves to another host, the link
           # may not.
-          issues = json.loads(read(['gh', 'issue', 'list', '--repo', REPO, '--label', LABEL,
-                                    '--state', 'all', '--limit', '1000', '--json', 'body']))
+          issues = json.loads(fetch(['gh', 'issue', 'list', '--repo', REPO, '--label', LABEL,
+                                     '--state', 'all', '--limit', '1000', '--json', 'body']))
           known = '\n'.join(i.get('body') or '' for i in issues)
           new = []
           for r in raised:
@@ -237,10 +252,10 @@ jobs:
           if not new:
               sys.exit(0)
 
-          read(['gh', 'label', 'create', LABEL, '--repo', REPO, '--force', '--color', 'd93f0b',
-                '--description', 'A change GitHub announced that concerns a workflow of this repository'])
+          fetch(['gh', 'label', 'create', LABEL, '--repo', REPO, '--force', '--color', 'd93f0b',
+                 '--description', 'A change GitHub announced that concerns a workflow of this repository'])
           owner = REPO.split('/')[0]
-          is_user = read(['gh', 'api', 'repos/%s' % REPO, '--jq', '.owner.type']).strip() == 'User'
+          is_user = fetch(['gh', 'api', 'repos/%s' % REPO, '--jq', '.owner.type']).strip() == 'User'
 
           failed = False
           for slug, title, types, labels, hits in new:
