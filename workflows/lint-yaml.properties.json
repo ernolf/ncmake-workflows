@@ -1,6 +1,6 @@
 {
     "name": "Lint YAML",
-    "description": "Run yamllint over every tracked YAML file, with the repository's own configuration or the default set adjusted for GitHub workflows; a repository without YAML files passes",
+    "description": "Run make lint-yaml of the ncmake lint module: yamllint over every tracked YAML file, with the repository's own configuration or the default set adjusted for GitHub workflows; a repository without YAML files passes, the report goes to the job summary",
     "categories": [
         "ncmake"
     ]
