@@ -1,0 +1,7 @@
+{
+    "name": "ncmake Dependabot ignores",
+    "description": "Keep, every day on the default branch, an ignore entry in .github/dependabot.yml for each npm dependency whose latest release a package of the lock file naming it as a peer allows in none of its releases from the locked one to its latest, since npm ci stops with ERESOLVE on such an update and a Dependabot group fails with it; the entry, marked \"# ncmake: until its peers allow it\", holds back the releases above what these peers allow and goes once they allow the latest, an entry without the mark stays untouched, and one pull request names the packages holding each dependency back",
+    "categories": [
+        "ncmake"
+    ]
+}
