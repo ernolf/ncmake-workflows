@@ -1,6 +1,6 @@
 {
     "name": "Lint Vue imports",
-    "description": "Fail when a tracked source file imports the @nextcloud/vue root instead of a per-component entry point, which pulls the whole library into the module graph before tree shaking; a repository without a hit passes",
+    "description": "Run make lint-vue-imports of the ncmake lint module: a tracked source file that imports the @nextcloud/vue root instead of a per-component entry point, which pulls the whole library into the module graph before tree shaking, fails; a repository without a hit passes, the report goes to the job summary",
     "categories": [
         "ncmake"
     ]
