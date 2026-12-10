@@ -1,6 +1,6 @@
 {
     "name": "Lint routes",
-    "description": "Run make php-audit of ncmake: a route to a missing controller method, a route declared twice or a URL of the frontend that no route matches fails, a route nothing calls too with the repository variable LINT_ROUTES_UNREFERENCED true, each place goes to the job summary, and a repository without appinfo/info.xml passes",
+    "description": "Run make php-audit of ncmake: a route to a missing controller method, a route declared twice, a route that an earlier route takes every request of or a URL of the frontend that no route matches fails, a route nothing calls too with the repository variable LINT_ROUTES_UNREFERENCED true, each place goes to the job summary, and a repository without appinfo/info.xml passes",
     "categories": [
         "ncmake"
     ]
