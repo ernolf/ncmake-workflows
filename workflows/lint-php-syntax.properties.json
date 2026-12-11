@@ -1,6 +1,6 @@
 {
     "name": "Lint php syntax",
-    "description": "Run make lint-php-syntax of the ncmake lint module: php -l over the tracked PHP files outside vendor/, node_modules/ and a path with {{, once per PHP version of the PHP_VERSIONS variable, a .php-version file or the module's default, all in the one job lint-php-syntax; a repository without PHP files passes, the report goes to the job summary",
+    "description": "Run make lint-php-syntax of the ncmake lint module: php -l over the tracked PHP files outside vendor/, node_modules/, stubs/ and a path with {{, once per PHP version of the PHP_VERSIONS variable, a .php-version file or the module's default, all in the one job lint-php-syntax; a repository without PHP files passes, the report goes to the job summary",
     "categories": [
         "ncmake"
     ]
