@@ -1,0 +1,7 @@
+{
+    "name": "Lint agents",
+    "description": "Run make lint-agents of the ncmake lint module over the files for coding agents (AGENTS.md, CLAUDE.md, GEMINI.md, the rules of Copilot, Cursor, Windsurf, Cline and Kiro, .agents/, .claude/ and every skill): a skill the Agent Skills specification rejects, a relative link to no file and a Claude Code stub that differs from its skill fail, the markdownlint rules that matter to an agent are reported; a repository without such files passes, the report goes to the job summary",
+    "categories": [
+        "ncmake"
+    ]
+}
