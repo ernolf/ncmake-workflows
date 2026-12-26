@@ -56,6 +56,22 @@ Each template is `workflows/<name>.yml`, with its name and description in `workf
 | [`release`](workflows/release.yml) | ncmake release tarball | Build the release tarball with ncmake (make build && make dist) and attach it to the published GitHub release |
 | [`workflow-updater`](workflows/workflow-updater.yml) | ncmake workflow update | Refresh the ncmake-managed CI workflows from their upstream templates on a schedule, on the default branch and on every stable* line, add the lint workflows that would find a file to check, bring the ncmake bootstrap stub to the one of ncmake main, and open a pull request for each branch where anything changed (replaces Dependabot for .github/workflows/) |
 
+## Actions
+
+### `version-matrix`
+
+[`version-matrix`](version-matrix/action.yml) computes the Nextcloud and PHP versions to test an app against from its `appinfo/info.xml`. It takes the inputs and sets the outputs of [nextcloud-libraries/nextcloud-version-matrix](https://github.com/nextcloud-libraries/nextcloud-version-matrix), so in a workflow only the `uses:` line differs:
+
+```yaml
+- name: Get version matrix
+  id: versions
+  uses: ernolf/ncmake-workflows/version-matrix@main
+```
+
+- The server branches and their PHP versions come from [`data/nextcloud-server.json`](https://github.com/ernolf/ncmake/blob/main/data/nextcloud-server.json) and [`data/php-schedule.json`](https://github.com/ernolf/ncmake/blob/main/data/php-schedule.json) of ncmake, which a daily workflow there keeps current. The action reads them from `main` at every run, whatever ref the action itself is pinned to.
+- Both files are fetched through the retry of ncmake. `RETRY_MAX`, `RETRY_PAUSE` and `RETRY_MAX_TIME` apply where the workflow sets them as `env`, since an action cannot read repository variables.
+- Data that is not in the expected form, a Nextcloud version the data does not know and an `info.xml` without a Nextcloud range fail the step with the reason.
+
 ## License
 
 [MIT](LICENSE)

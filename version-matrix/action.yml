@@ -1,0 +1,113 @@
+# SPDX-FileCopyrightText: 2026 [ernolf] Raphael Gradenwitz <raphael.gradenwitz@googlemail.com>
+# SPDX-License-Identifier: MIT
+#
+# Nextcloud and PHP version matrix of an app. https://github.com/ernolf/ncmake-workflows
+#
+# Takes the inputs and sets the outputs of nextcloud-libraries/nextcloud-version-matrix,
+# so it stands in for that action without another change to the workflow. The
+# branches and PHP versions come from data/nextcloud-server.json and
+# data/php-schedule.json of ncmake main, read at every run.
+#
+# The vars context does not exist in an action, so RETRY_MAX, RETRY_PAUSE and
+# RETRY_MAX_TIME apply here only where the workflow sets them as env.
+
+name: ncmake version matrix
+description: Nextcloud and PHP versions to test an app against, from its info.xml and the data of ncmake
+
+inputs:
+  filename:
+    description: Path of the info.xml of the app
+    required: false
+    default: appinfo/info.xml
+  matrix:
+    description: Further fields of the matrix, a JSON object of lists
+    required: false
+    default: '{}'
+  with_php:
+    description: Further PHP versions, one version or a JSON array, tested against the server branch master
+    required: false
+    default: '[]'
+
+outputs:
+  matrix:
+    description: Every server version with its highest PHP version
+    value: ${{ steps.matrix.outputs.matrix }}
+  sparse-matrix:
+    description: Every server and every PHP version with as few combinations as possible
+    value: ${{ steps.matrix.outputs.sparse-matrix }}
+  full-matrix:
+    description: Every combination of server and PHP version
+    value: ${{ steps.matrix.outputs.full-matrix }}
+  ocp-matrix:
+    description: The matrix with the version of nextcloud/ocp as ocp-version instead of the server branch
+    value: ${{ steps.matrix.outputs.ocp-matrix }}
+  versions:
+    description: The Nextcloud versions of the app, highest first
+    value: ${{ steps.matrix.outputs.versions }}
+  branches:
+    description: The server branches of these versions
+    value: ${{ steps.matrix.outputs.branches }}
+  ocp-branches:
+    description: The versions of nextcloud/ocp for these branches
+    value: ${{ steps.matrix.outputs.ocp-branches }}
+  branches-min:
+    description: Branch of the lowest server version
+    value: ${{ steps.matrix.outputs.branches-min }}
+  branches-min-list:
+    description: Branch of the lowest server version as a list of one
+    value: ${{ steps.matrix.outputs.branches-min-list }}
+  branches-max:
+    description: Branch of the highest server version
+    value: ${{ steps.matrix.outputs.branches-max }}
+  branches-max-list:
+    description: Branch of the highest server version as a list of one
+    value: ${{ steps.matrix.outputs.branches-max-list }}
+  php-versions:
+    description: The PHP versions
+    value: ${{ steps.matrix.outputs.php-versions }}
+  php-min:
+    description: Lowest PHP version
+    value: ${{ steps.matrix.outputs.php-min }}
+  php-min-id:
+    description: Lowest PHP version in the form of PHP_VERSION_ID
+    value: ${{ steps.matrix.outputs.php-min-id }}
+  php-min-list:
+    description: Lowest PHP version as a list of one
+    value: ${{ steps.matrix.outputs.php-min-list }}
+  php-max:
+    description: Highest PHP version
+    value: ${{ steps.matrix.outputs.php-max }}
+  php-max-id:
+    description: Highest PHP version in the form of PHP_VERSION_ID
+    value: ${{ steps.matrix.outputs.php-max-id }}
+  php-max-list:
+    description: Highest PHP version as a list of one
+    value: ${{ steps.matrix.outputs.php-max-list }}
+  php-available:
+    description: Highest PHP version the package sources of the runner have
+    value: ${{ steps.matrix.outputs.php-available }}
+  php-available-list:
+    description: Highest PHP version the package sources of the runner have as a list of one
+    value: ${{ steps.matrix.outputs.php-available-list }}
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch the version data of ncmake
+      shell: bash
+      env:
+        NCMAKE_RAW: https://raw.githubusercontent.com/ernolf/ncmake/main
+      run: |
+        curl -fsSL --retry "$((${RETRY_MAX:-30} - 1))" --retry-max-time "${RETRY_MAX_TIME:-600}" --retry-all-errors -o "$RUNNER_TEMP/retry.sh" "$NCMAKE_RAW/lib/retry.sh"
+        for file in nextcloud-server.json php-schedule.json; do
+          sh "$RUNNER_TEMP/retry.sh" curl -fsSL "$NCMAKE_RAW/data/$file" -o "$RUNNER_TEMP/$file"
+        done
+
+    - name: Compute the version matrix
+      id: matrix
+      shell: bash
+      env:
+        INFO_XML: ${{ inputs.filename }}
+        MATRIX: ${{ inputs.matrix }}
+        WITH_PHP: ${{ inputs.with_php }}
+      run: python3 "$GITHUB_ACTION_PATH/version_matrix.py" "$RUNNER_TEMP/nextcloud-server.json" "$RUNNER_TEMP/php-schedule.json"
