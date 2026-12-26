@@ -65,8 +65,10 @@ Each template is `workflows/<name>.yml`, with its name and description in `workf
 ```yaml
 - name: Get version matrix
   id: versions
-  uses: ernolf/ncmake-workflows/version-matrix@main
+  uses: ernolf/ncmake-workflows/version-matrix@<commit> # main
 ```
+
+Pin it to a commit of `main`; `make lint-actions-security` fails on an action that is not pinned.
 
 - The server branches and their PHP versions come from [`data/nextcloud-server.json`](https://github.com/ernolf/ncmake/blob/main/data/nextcloud-server.json) and [`data/php-schedule.json`](https://github.com/ernolf/ncmake/blob/main/data/php-schedule.json) of ncmake, which a daily workflow there keeps current. The action reads them from `main` at every run, whatever ref the action itself is pinned to.
 - Both files are fetched through the retry of ncmake. `RETRY_MAX`, `RETRY_PAUSE` and `RETRY_MAX_TIME` apply where the workflow sets them as `env`, since an action cannot read repository variables.
